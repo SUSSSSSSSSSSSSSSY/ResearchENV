@@ -1,0 +1,22 @@
+# Top-level dependencies. Exact versions of everything (including transitive
+# packages) are pinned in requirements-lock.txt; install from that file for
+# reproducible runs:
+#   python -m venv .venv
+#   .venv\Scripts\python -m pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+pennylane==0.45.1
+pennylane_lightning==0.45.0
+numpy==2.5.4
+scipy==1.18.1
+statsmodels==0.15.0
+pandas==3.1.1
+pyarrow==26.0.1
+PyYAML==6.0.4
+scikit-learn==1.9.1
+gymnasium==1.4.0
+qiskit==2.6.2
+qiskit-aer==0.18.4
+qiskit-ibm-runtime==0.52.1
+matplotlib==3.11.2
+pytest==9.2.0

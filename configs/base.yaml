@@ -1,0 +1,69 @@
+# Defaults for every run. Precedence (later wins):
+#   base.yaml < experiment file < experiment variant < --set overrides < --seed
+# The fully resolved config is saved as runs/<experiment>/<run_id>/config.yaml.
+
+experiment: null          # experiment ID, e.g. E0; hypothesis card = hypotheses/<experiment>.md
+variant: default          # variant name, filled from --variant
+seed: 100                 # model seed. 0-4 (0-9 for RL) are reserved for final runs; dev runs use 100+
+task: classify            # classify | rl
+device: cpu               # cpu | cuda
+
+data:
+  root: data/raw
+  download: false         # data is pre-downloaded into data/raw
+  name: mnist             # mnist | fashion_mnist
+  classes: null           # e.g. [3, 5] for a binary subset; relabelled 0..k-1 in listed order
+  subset: 1.0             # stratified fraction of train, val and test (fast iteration)
+  split_seed: 12345       # fixed train/val split; never change between runs
+  val_fraction: 0.1       # fraction of the official training set held out for validation
+  features: flat784       # flat784 | image | downKxK (e.g. down7x7) | pcaK (e.g. pca16) | patchesKsS (e.g. patches3s3)
+
+model:
+  name: dressed
+  quantum: true           # false = every QuantumLayer replaced by its classical twin
+  encoder_hidden: [64]    # classical compressor widths before the quantum slot (ReLU)
+  angle_act: tanh_pi_2    # map compressor output to angles: tanh_pi_2 | tanh_pi | none
+  qlayer:
+    n_qubits: 4
+    layers: 4
+    encoder: angle_y      # angle_y | euler3 | axis_angle | bloch_state
+    ansatz: strong        # strong | hardware_efficient | qcnn_pool (stub)
+    readout: z            # z | bloch | probs
+    reupload: false
+    init: uniform         # uniform: U(0, 2pi) | near_identity: N(0, 0.01^2)
+  twin:
+    mode: masked          # masked: trainable params == circuit params exactly | closest: plain MLP with closest count
+    activation: tanh      # hidden activation of the twin MLP
+
+backend:
+  name: torchsim          # torchsim | pennylane | density (noisy, M10)
+  shots: null             # null = exact expectations
+  dtype: complex64        # complex64 for training, complex128 for verification
+  noise: null             # e.g. {depolarizing: 0.01, readout: 0.02}; requires backend density
+  pennylane_device: default.qubit
+  pennylane_diff_method: backprop
+
+train:
+  batch: 64
+  optimizer: adam         # adam | sgd
+  twin_lr: quantum        # twin parameters use lr_quantum (quantum) or lr (classical)
+  stages:
+    - {name: main, epochs: 5, lr: 1.0e-3, lr_quantum: 1.0e-2}
+  early_stopping: {patience: null, monitor: val_loss}
+  restore_best: true      # evaluate the checkpoint with the best validation loss
+
+eval:
+  batch: 1000
+  shots_sweep: [100, 1000, 10000]
+  repeats: 5
+  shots_subset: null      # null = whole test split; an int = first N test images
+  pairs: [[3, 5], [4, 9], [3, 8], [5, 8], [7, 9], [1, 7]]
+  ece_bins: 15
+
+diagnostics:
+  grad_var: true
+  grad_var_batches: 10    # training minibatches used for per-module gradient variance each epoch
+
+logging:
+  runs_dir: runs
+  results_path: results/results.parquet

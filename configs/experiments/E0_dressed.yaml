@@ -1,0 +1,28 @@
+# E0 - does the harness reproduce the conventional dressed hybrid?
+# Hypothesis card: hypotheses/E0.md
+# Run all final runs:  python run.py configs/experiments/E0_dressed.yaml --all
+# One dev run:         python run.py configs/experiments/E0_dressed.yaml --variant quantum --seed 100
+
+experiment: E0
+
+seeds: [0, 1, 2, 3, 4]
+
+variants:
+  quantum: {model.quantum: true}
+  twin:    {model.quantum: false}
+
+data: {name: mnist, subset: 1.0, features: flat784}
+
+model:
+  name: dressed
+  encoder_hidden: [64]
+  qlayer: {n_qubits: 4, layers: 4, encoder: angle_y, ansatz: strong, readout: z, reupload: false}
+
+backend: {name: torchsim, shots: null}
+
+train:
+  batch: 64
+  stages:
+    - {name: main, epochs: 5, lr: 1.0e-3, lr_quantum: 1.0e-2}
+
+eval: {shots_sweep: [100, 1000, 10000], repeats: 5}
