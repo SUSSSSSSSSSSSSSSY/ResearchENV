@@ -38,15 +38,19 @@ def compare_variants(
     mean_a, std_a = _mean_std(acc_a)
     mean_b, std_b = _mean_std(acc_b)
     diffs = acc_a - acc_b
+    # A direction is declared only when enough seeds are significant IN THAT SAME direction; seeds that
+    # are significant in opposite directions do not add up.
+    n_sig_a = int((per_seed["significant"] & (per_seed["acc_a"] > per_seed["acc_b"])).sum())
+    n_sig_b = int((per_seed["significant"] & (per_seed["acc_b"] > per_seed["acc_a"])).sum())
+    needed = ceil(0.8 * n_seeds)
     direction = "none"
-    if n_seeds and n_significant >= ceil(0.8 * n_seeds):
-        mean_diff = diffs.mean()
-        if mean_diff > 0:
-            direction = "a>b"
-        elif mean_diff < 0:
-            direction = "b>a"
+    if n_seeds and n_sig_a >= needed:
+        direction = "a>b"
+    elif n_seeds and n_sig_b >= needed:
+        direction = "b>a"
     return {
         "per_seed": per_seed, "n_seeds": n_seeds, "n_significant": n_significant,
+        "n_significant_a_better": n_sig_a, "n_significant_b_better": n_sig_b,
         "mean_a": mean_a, "std_a": std_a, "mean_b": mean_b, "std_b": std_b,
         "diff_ci": bootstrap_ci(diffs), "direction": direction,
     }
