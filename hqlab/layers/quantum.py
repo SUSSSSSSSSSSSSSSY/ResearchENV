@@ -104,6 +104,13 @@ class QuantumLayer(nn.Module):
         self.circuit_evals += angles.shape[0]
         if self.shots is None or not torch.is_grad_enabled():
             result = self.backend.execute(self.circuit, data, self.weights, self.shots, self.shot_generator)
+        elif hasattr(self.backend, "density"):
+            # Mixed-state backends (density) have no statevector: two calls, exact for the gradient,
+            # sampled for the value (straight-through).
+            exact = self.backend.execute(self.circuit, data, self.weights)
+            with torch.no_grad():
+                sampled = self.backend.execute(self.circuit, data, self.weights, self.shots, self.shot_generator)
+            result = exact + (sampled - exact).detach()
         else:
             # Both readouts share one state evolution, including for backprop.
             state = self.backend.state(self.circuit, data, self.weights)

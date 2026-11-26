@@ -11,6 +11,7 @@ from hqlab.layers import count_trainable
 from hqlab.layers.twin import MaskedMLP
 from hqlab.models import build_model, quantum_layers
 from hqlab.results import append_result
+from hqlab.sim.noise import noise_model_name
 from hqlab.train import Trainer, set_seed
 
 
@@ -52,7 +53,45 @@ def check_preregistration(
 
 
 def _write_json(path: Path, payload: dict) -> None:
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(runlog.json_safe(payload), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+
+def _result_metadata(cfg: dict, run_dir: Path, model) -> dict:
+    metadata = json.loads((run_dir / "env.json").read_text(encoding="utf-8"))
+    layers = quantum_layers(model)
+    slots = [module for _, module in layers]
+    slots.extend(child for child in model.modules() if isinstance(child, MaskedMLP))
+    params_slot = sum(count_trainable(slot) for slot in slots)
+    settings = cfg["model"]["qlayer"]
+    backend = cfg["backend"]
+    return {
+        "run_id": run_dir.name, "experiment": cfg["experiment"], "variant": cfg["variant"],
+        "is_quantum": cfg["model"]["quantum"], "seed": cfg["seed"], "git_hash": metadata["git_hash"],
+        "config_path": str(run_dir / "config.yaml"), "n_qubits": settings["n_qubits"],
+        "circuit_layers": settings["layers"], "params_classical": count_trainable(model) - params_slot,
+        "params_quantum": sum(layer.n_params for _, layer in layers), "params_slot": params_slot,
+        "backend": backend["name"], "shots": backend["shots"],
+        "noise_model": noise_model_name(backend.get("noise")), "created": metadata["created"],
+    }
+
+
+def _run_rl(cfg: dict, run_dir: Path) -> dict:
+    from hqlab.rl import make_env, run_rl
+
+    summary = run_rl(cfg, run_dir)
+    env = make_env(cfg["rl"]["env"], cfg["seed"] * 1000)
+    try:
+        model = build_model(cfg, env.observation_space.shape, int(env.action_space.n))
+    finally:
+        env.close()
+    result = _result_metadata(cfg, run_dir, model)
+    result.update(
+        dataset=cfg["rl"]["env"], subset=None, epochs_run=None, mean_return=summary["mean_return"],
+        return_std=summary["return_std"], wall_clock_s=summary["wall_clock_s"],
+        circuit_evals=summary["circuit_evals"],
+    )
+    append_result(result, cfg["logging"]["results_path"])
+    return summary
 
 
 def run_experiment(cfg: dict, allow_dirty: bool = False) -> dict:
@@ -60,11 +99,11 @@ def run_experiment(cfg: dict, allow_dirty: bool = False) -> dict:
     accepted, reason = check_preregistration(cfg, allow_dirty=allow_dirty)
     if not accepted:
         raise PreregistrationError(reason)
+    run_dir = runlog.create_run_dir(cfg).resolve()
     if cfg["task"] == "rl":
-        raise NotImplementedError("RL pipeline arrives in unit C")
+        return _run_rl(cfg, run_dir)
 
     set_seed(cfg["seed"])
-    run_dir = runlog.create_run_dir(cfg).resolve()
     data = load_data(cfg["data"])
     model = build_model(cfg, data.feature_shape, data.n_classes)
     device = cfg["device"]
@@ -103,30 +142,14 @@ def run_experiment(cfg: dict, allow_dirty: bool = False) -> dict:
     summary.update({key: fit[key] for key in training_fields})
     _write_json(run_dir / "summary.json", summary)
 
-    metadata = json.loads((run_dir / "env.json").read_text(encoding="utf-8"))
-    slots = [module for _, module in layers]
-    slots.extend(child for child in model.modules() if isinstance(child, MaskedMLP))
-    params_slot = sum(count_trainable(slot) for slot in slots)
-    settings = cfg["model"]["qlayer"]
-    backend = cfg["backend"]
-    noise = backend.get("noise")
-    noise_model = (
-        "_".join(f"{kind}_p{value}" for kind, value in sorted(noise.items()))
-        if isinstance(noise, dict) else str(noise) if noise else None
-    ) or None
-    result = {
-        "run_id": run_dir.name, "experiment": cfg["experiment"], "variant": cfg["variant"],
-        "is_quantum": cfg["model"]["quantum"], "seed": cfg["seed"], "git_hash": metadata["git_hash"],
-        "config_path": str(run_dir / "config.yaml"), "dataset": cfg["data"]["name"], "subset": cfg["data"]["subset"],
-        "n_qubits": settings["n_qubits"], "circuit_layers": settings["layers"],
-        "params_classical": count_trainable(model) - params_slot,
-        "params_quantum": sum(layer.n_params for _, layer in layers), "params_slot": params_slot,
-        "backend": backend["name"], "shots": backend["shots"], "noise_model": noise_model,
+    result = _result_metadata(cfg, run_dir, model)
+    result.update({
+        "dataset": cfg["data"]["name"], "subset": cfg["data"]["subset"],
         "epochs_run": fit["epochs_run"], "test_acc": test["acc"], "test_loss": test["loss"],
         "val_acc_best": fit["val_acc_best"], "ece": test["ece"], "label_flip_rate_1k": flip_rate_1k,
         "grad_var_quantum_init": fit["grad_var_init"].get("quantum"), "wall_clock_s": fit["wall_clock_s"],
         "circuit_evals": fit["circuit_evals"], "epoch_time_s": fit["epoch_time_s"],
-        "predictions_path": str(predictions), "created": metadata["created"],
-    }
+        "predictions_path": str(predictions),
+    })
     append_result(result, cfg["logging"]["results_path"])
     return summary

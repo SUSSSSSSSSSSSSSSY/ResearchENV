@@ -1,4 +1,5 @@
 import json
+import math
 import platform
 import subprocess
 import sys
@@ -6,6 +7,7 @@ from datetime import datetime
 from importlib import metadata
 from itertools import count
 from pathlib import Path
+from typing import Any
 
 import torch
 
@@ -99,3 +101,14 @@ def create_run_dir(cfg: dict, now: datetime | None = None) -> Path:
     with (run_dir / "env.json").open("w", encoding="utf-8") as stream:
         json.dump(env, stream, indent=2)
     return run_dir
+
+
+def json_safe(value: Any) -> Any:
+    """Return ``value`` with NaN/inf floats replaced by None (recursively), so JSON output is strict."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(v) for v in value]
+    return value

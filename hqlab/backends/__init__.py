@@ -13,4 +13,8 @@ def get_backend(name: str, **options: object) -> Backend:
         from hqlab.backends.pennylane_backend import PennyLaneBackend
 
         return PennyLaneBackend(**options)
+    if name == "density":
+        from hqlab.backends.density import DensityMatrixBackend
+
+        return DensityMatrixBackend(**options)
     raise ValueError(f"Unknown backend: {name!r}")

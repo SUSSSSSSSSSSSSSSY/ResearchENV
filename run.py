@@ -49,10 +49,16 @@ def main() -> int:
             except PreregistrationError as exc:
                 print(str(exc), file=sys.stderr)
                 return 2
-            print(
-                f"{summary['run_id']}  test_acc={summary['test_acc']:.4f}  "
-                f"test_loss={summary['test_loss']:.4f}  epochs={summary['epochs_run']}"
-            )
+            if summary.get("test_acc") is not None:
+                print(
+                    f"{summary['run_id']}  test_acc={summary['test_acc']:.4f}  "
+                    f"test_loss={summary['test_loss']:.4f}  epochs={summary['epochs_run']}"
+                )
+            else:
+                print(
+                    f"{summary['run_id']}  mean_return={summary['mean_return']:.1f}  "
+                    f"return_std={summary['return_std']:.1f}  steps={summary.get('steps')}"
+                )
             print(f"run_dir: {summary['run_dir']}")
     except Exception:
         traceback.print_exc()
