@@ -1,0 +1,20 @@
+# E5 - does a quantum critic help actor-critic RL? (CartPole-v1, A2C)
+# Hypothesis card: hypotheses/E5.md (write and commit it before final runs; see hypotheses/TEMPLATE.md)
+# Final runs: python run.py configs/experiments/E5_critic.yaml --all     (10 seeds per variant)
+
+experiment: E5
+task: rl
+
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+variants:
+  mlp:           {model.quantum: false}
+  quantum_exact: {model.quantum: true, backend.shots: null}
+  quantum_shots: {model.quantum: true, backend.shots: 1000}
+
+model:
+  name: actor_critic
+  encoder_hidden: []        # critic: scaled observation -> Linear(4, qlayer.in_dim)
+  qlayer: {n_qubits: 4, layers: 2, encoder: angle_y, ansatz: strong, readout: z, reupload: true}
+
+backend: {name: torchsim, shots: null}

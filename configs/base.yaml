@@ -67,3 +67,21 @@ diagnostics:
 logging:
   runs_dir: runs
   results_path: results/results.parquet
+
+rl:                       # used when task: rl (M9, E5)
+  env: CartPole-v1
+  total_steps: 100000     # environment steps summed over all parallel envs
+  num_envs: 8
+  n_steps: 5              # rollout length per update (A2C)
+  gamma: 0.99
+  lr_actor: 7.0e-4
+  lr_critic: 7.0e-4
+  lr_quantum: 1.0e-2      # quantum-slot parameters of the critic (circuit or its twin)
+  entropy_coef: 0.01
+  value_coef: 0.5
+  max_grad_norm: 0.5
+  actor_hidden: [64]
+  value_scale: 100.0      # critic value = value_scale * head(slot); quantum outputs live in [-1, 1], returns reach ~100
+  obs_scale: [2.4, 3.0, 0.21, 3.0]   # CartPole observations are divided by these before the critic
+  log_every: 5000         # steps between metrics.csv rows
+  eval_episodes: 10       # greedy evaluation episodes at the end (env seeds 10_000 + seed*100 + k)
